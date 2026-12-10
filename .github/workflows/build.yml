@@ -1,0 +1,45 @@
+name: Build R721UU95 APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract project
+        run: unzip -o R721UU95-VPN-source.zip
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Download mosque background
+        run: |
+          curl -fL --max-time 40 'https://upload.wikimedia.org/wikipedia/commons/c/cb/Мечеть_Джалке.jpg' -o app/src/main/assets/djalka_mosque.jpg || rm -f app/src/main/assets/djalka_mosque.jpg
+
+      - name: Build APK
+        run: gradle --no-daemon :app:assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: R721UU95-VPN
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
