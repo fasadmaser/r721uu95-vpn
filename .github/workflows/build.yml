@@ -37,15 +37,15 @@ jobs:
           curl -fL --max-time 40 'https://upload.wikimedia.org/wikipedia/commons/c/cb/%D0%9C%D0%B5%D1%87%D0%B5%D1%82%D1%8C_%D0%94%D0%B6%D0%B0%D0%BB%D0%BA%D0%B5.jpg' -o app/src/main/assets/djalka_mosque.jpg || rm -f app/src/main/assets/djalka_mosque.jpg
 
       - name: Build APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:assembleRelease
 
       - uses: actions/upload-artifact@v5
         with:
           name: R721UU95-VPN
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
 
-  publish:
+  stage:
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -55,13 +55,9 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: R721UU95-VPN
-      - name: Publish Android preview
-        env:
+      - env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app-debug.apk DJALKA-1.2.apk
-          unzip -tq DJALKA-1.2.apk
-          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify DJALKA-1.2.apk
-          sha256sum DJALKA-1.2.apk > SHA256SUMS
-          gh release create v1.2-preview DJALKA-1.2.apk SHA256SUMS --target "$GITHUB_SHA" --prerelease --title 'Р721уу95 · DJALKA VPN 1.2 Preview' --notes 'Тестовая сборка WireGuard и Xray с отладочной подписью. Сохраните исходный .conf до установки. Подпись может отличаться от предыдущей версии. Работа через МегаФон не подтверждена.'
+          sha256sum app-release-unsigned.apk
+          gh release create v2.0 --draft --target "$GITHUB_SHA" --title 'Р721уу95 · DJALKA VPN 2.0' --notes 'Подготовка подписи' app-release-unsigned.apk
