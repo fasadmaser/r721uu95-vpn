@@ -1,0 +1,75 @@
+name: DJALKA 2.0 compatibility
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install agent with test plan on loopback
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          code=Path('control/agent.py').read_text()
+          code=code.replace("'0.0.0.0'","'127.0.0.1'")
+          start=code.index('def rpc(')
+          end=code.index('def certificate')
+          code=code[:start]+"""def rpc(ack=None):
+              return dict(address='140.150.238.70',ports=[25443,25444,25445],devices=[dict(id='00000000-0000-4000-8000-000000000001',rev=1,hash='aa'*32,preferred=0)])
+
+          """+code[end:]
+          Path('/tmp/test-agent.py').write_text(code)
+          PY
+          sudo /usr/bin/python3 /tmp/test-agent.py install
+          sudo systemd-analyze verify /etc/systemd/system/djalka2.service
+          CORE_DIR=/opt/djalka2 /usr/bin/python3 control/test_agent.py
+          sudo /usr/bin/python3 - <<'PY'
+          import json,os,base64,sys
+          from pathlib import Path
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          sys.path.insert(0,'server')
+          import djalka as dj
+          d=Path('/var/lib/djalka2')
+          item=json.loads((d/'state.json').read_text())['answers'][0]
+          blob=base64.b64decode(item['bundle'])
+          payload=json.loads(AESGCM(bytes.fromhex('aa'*32)).decrypt(blob[:12],blob[12:],item['id'].encode()))
+          (d/'android.json').write_text(json.dumps(payload['profiles']))
+          dj.verify_tunnels('/opt/djalka2/xray',d)
+          PY
+          sudo curl --noproxy '*' --resolve djalka.invalid:25446:127.0.0.1 --cacert /var/lib/djalka2/140.150.238.70.crt -fsS https://djalka.invalid:25446/00000000-0000-4000-8000-000000000001 -o /dev/null
+          sudo systemctl disable --now djalka2
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Fetch signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.0 -R "${{ github.repository }}"
+          echo "bb815e26a4545056b5ed8d91ac27e8bd92afd309386f720af301bcd646921423  DJALKA-2.0.apk" | sha256sum -c -
+      - name: Start Android 13 and check screen offline
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sudo chown "$USER" /dev/kvm
+          sdkmanager 'system-images;android-33;google_apis;x86_64' emulator
+          echo no | avdmanager create avd -n test33 -k 'system-images;android-33;google_apis;x86_64'
+          emulator -avd test33 -no-window -no-snapshot -no-audio -gpu swiftshader_indirect -no-boot-anim -dns-server 127.0.0.1 >/tmp/emulator.log 2>&1 &
+          adb wait-for-device
+          until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done
+          adb shell cmd connectivity airplane-mode enable
+          adb shell settings put global http_proxy 127.0.0.1:9
+          adb shell input keyevent 82
+          adb install DJALKA-2.0.apk
+          adb shell am start -W -n ru.djalka.vpn/.MainActivity
+          sleep 12
+          adb shell pidof ru.djalka.vpn
+          adb shell uiautomator dump /sdcard/screen.xml
+          adb exec-out cat /sdcard/screen.xml > /tmp/screen
+          grep -q 'Подключиться' /tmp/screen
+          grep -q 'Р721уу95' /tmp/screen
+          adb emu kill
