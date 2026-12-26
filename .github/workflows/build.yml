@@ -39,3 +39,24 @@ jobs:
           name: R721UU95-VPN
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: R721UU95-VPN
+      - name: Publish Android preview
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app-debug.apk DJALKA-1.1.apk
+          unzip -tq DJALKA-1.1.apk
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify DJALKA-1.1.apk
+          sha256sum DJALKA-1.1.apk > SHA256SUMS
+          gh release create v1.1-preview DJALKA-1.1.apk SHA256SUMS --target "$GITHUB_SHA" --prerelease --title 'Р721уу95 · DJALKA VPN 1.1 Preview' --notes 'Тестовая сборка WireGuard с отладочной подписью. Сохраните исходный .conf до установки. Подпись может отличаться от предыдущей версии. Работа через МегаФон не подтверждена.'
