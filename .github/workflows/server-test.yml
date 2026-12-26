@@ -1,0 +1,27 @@
+name: Ubuntu VPN integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - server/djalka.py
+      - server/test_djalka.py
+      - .github/workflows/server-test.yml
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 server/test_djalka.py
+      - name: Test isolation and local transports on disposable runner
+        run: |
+          sed "s/listen='0.0.0.0'/listen='127.0.0.1'/g" server/djalka.py > "$RUNNER_TEMP/loopback.py"
+          grep -q "server.append(dict(listen='127.0.0.1'" "$RUNNER_TEMP/loopback.py"
+          sudo python3 "$RUNNER_TEMP/loopback.py" install
+          sudo systemd-analyze verify /etc/systemd/system/djalka12.service
+          sudo systemctl disable --now djalka12
