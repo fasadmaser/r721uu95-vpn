@@ -10,3 +10,7 @@ access.json
 sing.json
 xray.json
 *.apk
+__pycache__/
+*.aar
+android.json
+djalka-client.txt
