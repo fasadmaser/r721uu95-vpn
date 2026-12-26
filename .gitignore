@@ -1,0 +1,12 @@
+.gradle/
+**/build/
+local.properties
+*.conf
+*.jks
+*.keystore
+*.pem
+*.key
+access.json
+sing.json
+xray.json
+*.apk
