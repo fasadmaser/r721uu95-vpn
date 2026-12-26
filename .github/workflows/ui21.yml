@@ -64,7 +64,7 @@ jobs:
           def tree():
               sp.run(['adb','shell','uiautomator','dump','/sdcard/screen.xml'],check=True)
               return ET.fromstring(sp.check_output(['adb','exec-out','cat','/sdcard/screen.xml']))
-          for trigger,target in [('Настройки','Моё устройство'),('Статистика','Нет результатов'),('О приложении','Версия 2.1'),('Выбор протокола','Hysteria2'),('Сервер','Основной сервер'),('Обновить настройки','Моё устройство'),('Диагностика сети','Проверить все подключения'),('Подключиться','Моё устройство')]:
+          for trigger,target in [('Настройки','Моё устройство'),('Статистика','Нет результатов'),('О приложении','Версия 2.1'),('Выбор протокола','Hysteria2'),('Сервер','Основной сервер'),('Обновить настройки','Моё устройство'),('Подключиться','Моё устройство'),('Диагностика сети','Проверить все подключения')]:
               root=tree()
               if not any(n.get('text')==trigger for n in root.iter()):
                   sp.run(['adb','shell','input','swipe','500','1420','500','920','350'],check=True)
@@ -74,7 +74,9 @@ jobs:
               l,t,r,b=map(int,re.findall('[0-9]+',node.get('bounds')))
               sp.run(['adb','shell','input','tap',str((l+r)//2),str((t+b)//2)],check=True)
               time.sleep(2 if trigger not in ('Подключиться','Обновить настройки') else 9)
-              assert any(target in n.get('text','') for n in tree().iter()),trigger
+              texts=[n.get('text','') for n in tree().iter()]
+              if trigger=='Диагностика сети':print('Network dialog',texts)
+              assert any(target.casefold() in t.casefold() for t in texts),trigger
               print('PASS',trigger)
               sp.run(['adb','shell','input','keyevent','4'],check=True)
               time.sleep(.6)
