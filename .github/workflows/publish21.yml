@@ -19,7 +19,7 @@ jobs:
           test "$(gh release view v2.1 --json isDraft --jq .isDraft)" = true
           gh release download v2.1 -p app-release-unsigned.apk
           python3 control/attach21.py
-          echo 'c16293110bdb2c6cacd0f6a19fe4f60db39c41c60689fc9b4b2a743ec638e46c  DJALKA-2.1.apk' > SHA256SUMS
+          echo '71d97e8141a24ca4832221dd98230ef490d33f45579b7cee49d5c2b7a25c4a6c  DJALKA-2.1.apk' > SHA256SUMS
           sha256sum -c SHA256SUMS
           "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs DJALKA-2.1.apk
           gh release upload v2.1 DJALKA-2.1.apk SHA256SUMS

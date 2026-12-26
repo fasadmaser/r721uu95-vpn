@@ -15,9 +15,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 52003967976 -n R721UU95-VPN
+          gh run download 52004772592 -n R721UU95-VPN
           python3 control/attach21.py
-          echo "c16293110bdb2c6cacd0f6a19fe4f60db39c41c60689fc9b4b2a743ec638e46c  DJALKA-2.1.apk" | sha256sum -c -
+          echo "71d97e8141a24ca4832221dd98230ef490d33f45579b7cee49d5c2b7a25c4a6c  DJALKA-2.1.apk" | sha256sum -c -
           gh release download v2.0 -R "${{ github.repository }}"
           echo "bb815e26a4545056b5ed8d91ac27e8bd92afd309386f720af301bcd646921423  DJALKA-2.0.apk" | sha256sum -c -
       - name: Start Android 13 and check screen offline
@@ -64,12 +64,16 @@ jobs:
           def tree():
               sp.run(['adb','shell','uiautomator','dump','/sdcard/screen.xml'],check=True)
               return ET.fromstring(sp.check_output(['adb','exec-out','cat','/sdcard/screen.xml']))
-          for trigger,target in [('Настройки','Моё устройство'),('Статистика','Нет результатов'),('О приложении','Версия 2.1'),('Выбор протокола','Hysteria2'),('Диагностика сети','Проверить все подключения'),('Подключиться','Моё устройство')]:
+          for trigger,target in [('Настройки','Моё устройство'),('Статистика','Нет результатов'),('О приложении','Версия 2.1'),('Выбор протокола','Hysteria2'),('Сервер','Основной сервер'),('Обновить настройки','Моё устройство'),('Диагностика сети','Проверить все подключения'),('Подключиться','Моё устройство')]:
               root=tree()
+              if not any(n.get('text')==trigger for n in root.iter()):
+                  sp.run(['adb','shell','input','swipe','500','1420','500','920','350'],check=True)
+                  time.sleep(1)
+                  root=tree()
               node=next(n for n in root.iter() if n.get('text')==trigger)
               l,t,r,b=map(int,re.findall('[0-9]+',node.get('bounds')))
               sp.run(['adb','shell','input','tap',str((l+r)//2),str((t+b)//2)],check=True)
-              time.sleep(2 if trigger!='Подключиться' else 9)
+              time.sleep(2 if trigger not in ('Подключиться','Обновить настройки') else 9)
               assert any(target in n.get('text','') for n in tree().iter()),trigger
               print('PASS',trigger)
               sp.run(['adb','shell','input','keyevent','4'],check=True)
