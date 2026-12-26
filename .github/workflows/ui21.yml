@@ -2,6 +2,7 @@ name: DJALKA 2.1 upgrade and UI
 on: workflow_dispatch
 permissions:
   contents: read
+  actions: read
 jobs:
   android:
     runs-on: ubuntu-24.04
@@ -14,7 +15,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v2.1 -p app-release-unsigned.apk
+          gh run download 52003967976 -n R721UU95-VPN
           python3 control/attach21.py
           echo "c16293110bdb2c6cacd0f6a19fe4f60db39c41c60689fc9b4b2a743ec638e46c  DJALKA-2.1.apk" | sha256sum -c -
           gh release download v2.0 -R "${{ github.repository }}"
