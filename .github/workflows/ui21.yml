@@ -1,0 +1,77 @@
+name: DJALKA 2.1 upgrade and UI
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.1 -p app-release-unsigned.apk
+          python3 control/attach21.py
+          echo "c16293110bdb2c6cacd0f6a19fe4f60db39c41c60689fc9b4b2a743ec638e46c  DJALKA-2.1.apk" | sha256sum -c -
+          gh release download v2.0 -R "${{ github.repository }}"
+          echo "bb815e26a4545056b5ed8d91ac27e8bd92afd309386f720af301bcd646921423  DJALKA-2.0.apk" | sha256sum -c -
+      - name: Start Android 13 and check screen offline
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sudo chown "$USER" /dev/kvm
+          sdkmanager 'system-images;android-33;google_apis;x86_64' emulator >/tmp/sdk.log
+      - name: Boot API 33 and verify UI
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test33 -k 'system-images;android-33;google_apis;x86_64'
+          if ! test -s "$ANDROID_AVD_HOME/test33.ini"; then export ANDROID_AVD_HOME="$(dirname "$(find "$HOME" "$ANDROID_HOME" -name test33.ini -print -quit)")"; fi
+          emulator -list-avds | grep test33
+          adb start-server
+          emulator -avd test33 -no-window -no-snapshot -no-audio -gpu software -no-boot-anim -dns-server 127.0.0.1 >/tmp/emulator.log 2>&1 &
+          pid=$!
+          trap 'tail -40 /tmp/emulator.log' EXIT
+          for i in {1..100}; do
+            kill -0 "$pid" || exit 1
+            if timeout 5 adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
+          adb shell cmd connectivity airplane-mode enable
+          adb shell settings put global http_proxy 127.0.0.1:9
+          adb shell input keyevent 82
+          adb install --no-streaming DJALKA-2.0.apk
+          adb install --no-streaming -r DJALKA-2.1.apk
+          adb shell wm size 1080x2260
+          adb shell wm density 420
+          adb shell input keyevent 82
+          adb shell am start -W -n ru.djalka.vpn/.MainActivity
+          sleep 12
+          adb shell pidof ru.djalka.vpn || { adb logcat -b crash -d | tail -40; exit 1; }
+          adb shell uiautomator dump /sdcard/screen.xml
+          adb exec-out cat /sdcard/screen.xml > /tmp/screen
+          grep -q 'Подключиться' /tmp/screen
+          grep -q 'Р721уу95' /tmp/screen
+          adb exec-out screencap -p | base64 -w 5000 | sed 's/^/IMAGE21_/'
+          python3 - <<'PY'
+          import subprocess as sp,xml.etree.ElementTree as ET,re,time
+          def tree():
+              sp.run(['adb','shell','uiautomator','dump','/sdcard/screen.xml'],check=True)
+              return ET.fromstring(sp.check_output(['adb','exec-out','cat','/sdcard/screen.xml']))
+          for trigger,target in [('Настройки','Моё устройство'),('Статистика','Нет результатов'),('О приложении','Версия 2.1'),('Выбор протокола','Hysteria2'),('Диагностика сети','Проверить все подключения'),('Подключиться','Моё устройство')]:
+              root=tree()
+              node=next(n for n in root.iter() if n.get('text')==trigger)
+              l,t,r,b=map(int,re.findall('[0-9]+',node.get('bounds')))
+              sp.run(['adb','shell','input','tap',str((l+r)//2),str((t+b)//2)],check=True)
+              time.sleep(2 if trigger!='Подключиться' else 9)
+              assert any(target in n.get('text','') for n in tree().iter()),trigger
+              print('PASS',trigger)
+              sp.run(['adb','shell','input','keyevent','4'],check=True)
+              time.sleep(.6)
+          PY
+          adb emu kill
