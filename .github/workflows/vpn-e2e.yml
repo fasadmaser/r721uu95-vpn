@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dns: [fast, fastblocked, cancel, remember, normal, blocked, slow]
+        dns: [fast, fastblocked, cancel, remember, normal, blocked, slow, offline]
     env:
       DNS_CASE: ${{ matrix.dns }}
     runs-on: ubuntu-24.04
@@ -69,6 +69,10 @@ jobs:
             sleep 2
           done
           adb shell getprop sys.boot_completed | grep -q 1
+          # Only in the disposable emulator. Do not let automatic DoH bypass the DNS fixture.
+          adb shell settings put global private_dns_mode off
+          adb shell settings get global private_dns_mode | grep -w off
+          sleep 5
           adb shell input keyevent 82
           adb install --no-streaming app/build/outputs/apk/debug/app-debug.apk
           adb shell appops set ru.djalka.vpn ACTIVATE_VPN allow
@@ -89,10 +93,11 @@ jobs:
             slow) grep -E 'Выбран .*TOTAL=[0-9]+ UP=true' /tmp/result; test "$(grep -oE 'TOTAL=[0-9]+' /tmp/result | head -1 | cut -d= -f2)" -ge 5500; exit 0 ;;
             fast|oldfast) grep -E 'Выбран .*TOTAL=[0-9]+ UP=true' /tmp/result; exit 0 ;;
             remember) grep -E 'Выбран Trojan.*UP=true' /tmp/result; exit 0 ;;
-            fastblocked|oldblocked) grep -E 'Нет проверенного соединения.*UP=false' /tmp/result; exit 0 ;;
+            offline|fastblocked|oldblocked) grep -E 'Нет проверенного соединения.*UP=false' /tmp/result; exit 0 ;;
             cancel) grep -E 'Проверка отменена.*UP=false' /tmp/result; exit 0 ;;
           esac
           if test "$DNS_CASE" = blocked; then
+            if grep -q 'HTTPS 204 · [0-9]' /tmp/result; then exit 1; fi
             grep -q 'Нет подключения' /tmp/result
             grep -q 'имя не разрешено' /tmp/result
             grep -q 'IP TLS OK' /tmp/result

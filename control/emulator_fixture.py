@@ -18,6 +18,8 @@ if os.getenv('DNS_CASE') in ('blocked','fastblocked','cancel','oldblocked'):
     cfg=state['config']
     cfg['outbounds'].append(dict(protocol='blackhole',tag='drop'))
     cfg['routing']=dict(rules=[dict(type='field',port='53,853',outboundTag='drop')])
+if os.getenv('DNS_CASE')=='offline':
+    state['config']['outbounds']=[dict(protocol='blackhole')]
 agent.save('server.json',state['config'])
 data=base64.b64decode(state['answers'][0]['bundle'])
 profiles=json.loads(AESGCM(key).decrypt(data[:12],data[12:],uid.encode()))['profiles']
