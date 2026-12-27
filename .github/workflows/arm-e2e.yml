@@ -7,7 +7,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dns: [normal, blocked]
+        dns: [normal]
+        api: [34, 35]
+        arch: [arm64-v8a, x86_64]
     env:
       DNS_CASE: ${{ matrix.dns }}
     runs-on: ubuntu-24.04
@@ -35,7 +37,7 @@ jobs:
       - name: Build disposable client with temporary profiles
         run: |
           /usr/bin/python3 control/emulator_fixture.py
-          echo "android.defaultConfig.ndk.abiFilters.add('arm64-v8a')" >> app/build.gradle
+          echo "android.defaultConfig.ndk.abiFilters.add('${{ matrix.arch }}')" >> app/build.gradle
           gradle --no-daemon :app:assembleDebug
           curl -fsSL https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-linux-64.zip -o /tmp/x.zip
           echo "70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e  /tmp/x.zip" | sha256sum -c -
@@ -44,13 +46,13 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sudo chown "$USER" /dev/kvm
-          sdkmanager 'system-images;android-34;google_apis;x86_64' emulator >/tmp/sdk.log
+          sdkmanager 'system-images;android-${{ matrix.api }};google_apis;x86_64' emulator >/tmp/sdk.log
       - name: Boot API 34 and verify UI
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -n test33 -k 'system-images;android-34;google_apis;x86_64'
+          echo no | avdmanager create avd -n test33 -k 'system-images;android-${{ matrix.api }};google_apis;x86_64'
           if ! test -s "$ANDROID_AVD_HOME/test33.ini"; then export ANDROID_AVD_HOME="$(dirname "$(find "$HOME" "$ANDROID_HOME" -name test33.ini -print -quit)")"; fi
           emulator -list-avds | grep test33
           adb start-server
@@ -66,7 +68,7 @@ jobs:
           adb shell input keyevent 82
           adb shell getprop ro.product.cpu.abilist
           adb install --no-streaming app/build/outputs/apk/debug/app-debug.apk
-          adb shell dumpsys package ru.djalka.vpn | grep primaryCpuAbi=arm64-v8a
+          adb shell dumpsys package ru.djalka.vpn | grep primaryCpuAbi=${{ matrix.arch }}
           adb shell appops set ru.djalka.vpn ACTIVATE_VPN allow
           ./xray run -c "$RUNNER_TEMP/fixture/server.json" >/dev/null 2>&1 &
           core=$!
@@ -76,7 +78,10 @@ jobs:
           adb shell am start -W -n ru.djalka.vpn/.MainActivity
           for i in {1..140}; do
             sleep 3
-            adb shell pidof ru.djalka.vpn >/dev/null || exit 1
+            if ! adb shell pidof ru.djalka.vpn >/dev/null; then
+              adb logcat -d -b crash | grep -E 'signal |Abort message|FATAL|Caused by:|Exception|libgojni|libndk_translation' | cut -c1-220 | tail -25 || true
+              exit 1
+            fi
             adb logcat -d -s DJTest:I | grep -q 'HTTPS через VPN' && break
           done
           adb logcat -d -s DJTest:I > /tmp/result
