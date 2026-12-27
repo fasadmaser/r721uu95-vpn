@@ -1,0 +1,27 @@
+name: Verify and publish DJALKA 2.2
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          test "$(gh release view v2.2 --json isDraft --jq .isDraft)" = true
+          gh release download v2.2 -p app-release-unsigned.apk
+          python3 control/attach22.py
+          echo 'df788947447e47eb7be95534c090b27b3256039aef0661ecf6a22684f4f1625b  DJALKA-2.2.apk' > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs DJALKA-2.2.apk
+          gh release upload v2.2 DJALKA-2.2.apk SHA256SUMS
+          gh release delete-asset v2.2 app-release-unsigned.apk --yes
+          gh release edit v2.2 --draft=false --latest --target dd297555e742749936cffeb9597922c990462cb4 --title 'Р721уу95 · DJALKA VPN 2.2' --notes 'Проверка HTTPS через VPN, экспорт обезличенной диагностики, исправления выбора сети. Установите поверх версии 2.1 без удаления приложения. Для работы нужен действующий профиль. Работа через конкретного оператора зависит от сети и сервера.'
