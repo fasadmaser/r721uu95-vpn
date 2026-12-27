@@ -1,0 +1,20 @@
+name: Retrieve verified 2.2 build
+on: workflow_dispatch
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52070883787
+          name: R721UU95-VPN
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum app-release-unsigned.apk
+          gh release upload v2.2 app-release-unsigned.apk
