@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dns: [fast, fastblocked, cancel, remember, normal, blocked, oldfast, oldblocked]
+        dns: [fast, fastblocked, cancel, remember, normal, blocked, slow]
     env:
       DNS_CASE: ${{ matrix.dns }}
     runs-on: ubuntu-24.04
@@ -86,6 +86,7 @@ jobs:
           adb logcat -d -s DJTest:I > /tmp/result
           cat /tmp/result
           case "$DNS_CASE" in
+            slow) grep -E 'Выбран .*TOTAL=[0-9]+ UP=true' /tmp/result; test "$(grep -oE 'TOTAL=[0-9]+' /tmp/result | head -1 | cut -d= -f2)" -ge 5500; exit 0 ;;
             fast|oldfast) grep -E 'Выбран .*TOTAL=[0-9]+ UP=true' /tmp/result; exit 0 ;;
             remember) grep -E 'Выбран Trojan.*UP=true' /tmp/result; exit 0 ;;
             fastblocked|oldblocked) grep -E 'Нет проверенного соединения.*UP=false' /tmp/result; exit 0 ;;

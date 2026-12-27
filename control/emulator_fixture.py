@@ -40,4 +40,8 @@ code=code.replace('Cloud.sync(this);','').replace('private void finishWork(){','
         android.util.Log.i("DJTest",lastScan.replace("\\n"," | "));
         android.util.Log.i("DJTest",report.replace("\\n"," | ")+" TOTAL="+(SystemClock.elapsedRealtime()-fixtureStart)+" UP="+isUp());''')
 assert 'Cloud.sync(' not in code and 'fixtureStart=SystemClock' in code
+if case=='slow':
+    mark='private String site(Network net,String host)throws Exception{'
+    assert mark in code
+    code=code.replace(mark,mark+'Thread.sleep(5500);')
 src.write_text(code)
