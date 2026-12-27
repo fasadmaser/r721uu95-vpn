@@ -26,17 +26,17 @@ jobs:
           for apk in DJALKA*.apk; do
             "$signer" verify --print-certs "$apk" | grep 'certificate SHA-256 digest: 909b01339da30b0f4108c3ff436b3b230bbbd5c9ca4c0a17058193313f18404e'
           done
-      - name: Start Android 13 and check screen offline
+      - name: Start Android 14 and check screen offline
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sudo chown "$USER" /dev/kvm
-          sdkmanager 'system-images;android-33;google_apis;x86_64' emulator >/tmp/sdk.log
-      - name: Boot API 33 and verify UI
+          sdkmanager 'system-images;android-34;google_apis;x86_64' emulator >/tmp/sdk.log
+      - name: Boot API 34 and verify UI
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -n test33 -k 'system-images;android-33;google_apis;x86_64'
+          echo no | avdmanager create avd -n test33 -k 'system-images;android-34;google_apis;x86_64'
           if ! test -s "$ANDROID_AVD_HOME/test33.ini"; then export ANDROID_AVD_HOME="$(dirname "$(find "$HOME" "$ANDROID_HOME" -name test33.ini -print -quit)")"; fi
           emulator -list-avds | grep test33
           adb start-server
