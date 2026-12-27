@@ -17,11 +17,12 @@ jobs:
           persist-credentials: false
       - run: |
           test "$(gh release view v2.3 --json isDraft --jq .isDraft)" = true
-          gh release download v2.3 -p app-release-unsigned.apk
+          gh release download v2.3 -p candidate-52074110272.apk -O app-release-unsigned.apk
           python3 control/attach23.py
-          echo '3c4668a944e3570d476a0346c0079d5690a76a7c2cd2b15d807ee9a0045dde59  DJALKA-2.3.apk' > SHA256SUMS
+          echo '54d859a129aae3316e329dc6b8a637d96d37951442c6dd5bb35a32b66121dbe4  DJALKA-2.3.apk' > SHA256SUMS
           sha256sum -c SHA256SUMS
           "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs DJALKA-2.3.apk
           gh release upload v2.3 DJALKA-2.3.apk SHA256SUMS
           gh release delete-asset v2.3 app-release-unsigned.apk --yes
-          gh release edit v2.3 --draft=false --latest --target 73909d6e3f117fd33ab58750e3c57059a7dd97f3 --title 'Р721уу95 · DJALKA VPN 2.3' --notes 'Проверка TLS по IP при сбоях HTTPS, диагностика DNS и сравнение Wi-Fi и МегаФона в рамках сеанса. Установите поверх версии 2.2 без удаления приложения. Для работы нужен действующий профиль. Работа через конкретного оператора зависит от сети и сервера.'
+          gh release delete-asset v2.3 candidate-52074110272.apk --yes
+          gh release edit v2.3 --draft=false --latest --target 9212fc0c22e7f7b0e12cad85ca297e7eaa912da6 --title 'Р721уу95 · DJALKA VPN 2.3' --notes 'Проверка TLS по IP при сбоях HTTPS, диагностика DNS и сравнение Wi-Fi и МегаФона в рамках сеанса. Установите поверх версии 2.2 без удаления приложения. Для работы нужен действующий профиль. Работа через конкретного оператора зависит от сети и сервера.'

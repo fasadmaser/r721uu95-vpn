@@ -15,9 +15,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 52073403128 -n R721UU95-VPN
+          gh run download 52074110272 -n R721UU95-VPN
           python3 control/attach23.py
-          echo "3c4668a944e3570d476a0346c0079d5690a76a7c2cd2b15d807ee9a0045dde59  DJALKA-2.3.apk" | sha256sum -c -
+          echo "54d859a129aae3316e329dc6b8a637d96d37951442c6dd5bb35a32b66121dbe4  DJALKA-2.3.apk" | sha256sum -c -
           gh release download v2.2 -R "${{ github.repository }}"
           echo "df788947447e47eb7be95534c090b27b3256039aef0661ecf6a22684f4f1625b  DJALKA-2.2.apk" | sha256sum -c -
       - name: Start Android 13 and check screen offline

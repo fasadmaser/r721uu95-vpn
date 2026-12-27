@@ -2,7 +2,7 @@
 from pathlib import Path
 import base64,gzip,hashlib,json
 source=Path('app-release-unsigned.apk').read_bytes()
-if hashlib.sha256(source).hexdigest()!='ab7c4602aa63481527dc190d47f5d0821cd6ca246350ad54f7657f099e5966cc':
+if hashlib.sha256(source).hexdigest()!='ebc09515307508d5d3d86c6ac7f98c6a9299aa321720474c7f4006b0eab6ac73':
     raise ValueError('Unexpected build')
 with gzip.open(Path(__file__).with_name('v23-signature.gz')) as f:
     parts=json.load(f)
