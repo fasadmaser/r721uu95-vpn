@@ -75,3 +75,13 @@ jobs:
           for name in XHTTP Trojan Hysteria2; do
             grep -E "$name [^|]* · [0-9]+ мс" /tmp/result
           done
+  acknowledgements:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test acknowledgement logic on a disposable database
+        run: |
+          sudo systemctl start postgresql
+          { echo 'create role anon; create role authenticated;'; cat control/vpn.sql control/ack22.sql control/test_ack.sql; } | sudo -u postgres psql -v ON_ERROR_STOP=1

@@ -56,5 +56,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum app-release-unsigned.apk
-          test "$(gh release view v2.1 --json isDraft --jq .isDraft)" = true
-          gh release upload v2.1 app-release-unsigned.apk --clobber
+          gh release create v2.2 --draft --target "$GITHUB_SHA" --title 'Р721уу95 · DJALKA VPN 2.2' --notes 'Проверка подписи'
