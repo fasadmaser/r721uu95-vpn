@@ -14,6 +14,10 @@ key=os.urandom(32)
 state=agent.make(dict(address='140.150.238.70',ports=[25443,25444,25445],
     devices=[dict(id=uid,hash=key.hex(),rev=1,preferred=0)]),{})
 for inbound in state['config']['inbounds']:inbound['listen']='127.0.0.1'
+if os.getenv('DNS_CASE')=='blocked':
+    cfg=state['config']
+    cfg['outbounds'].append(dict(protocol='blackhole',tag='drop'))
+    cfg['routing']=dict(rules=[dict(type='field',port='53,853',outboundTag='drop')])
 agent.save('server.json',state['config'])
 data=base64.b64decode(state['answers'][0]['bundle'])
 profiles=json.loads(AESGCM(key).decrypt(data[:12],data[12:],uid.encode()))['profiles']

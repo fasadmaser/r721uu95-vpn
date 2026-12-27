@@ -4,6 +4,12 @@ permissions:
   contents: read
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        dns: [normal, blocked]
+    env:
+      DNS_CASE: ${{ matrix.dns }}
     runs-on: ubuntu-24.04
 
     steps:
@@ -65,16 +71,22 @@ jobs:
           sleep 2
           kill -0 "$core"
           adb shell am start -W -n ru.djalka.vpn/.MainActivity
-          for i in {1..60}; do
+          for i in {1..140}; do
             sleep 3
             adb shell pidof ru.djalka.vpn >/dev/null || exit 1
             adb logcat -d -s DJTest:I | grep -q 'HTTPS через VPN' && break
           done
           adb logcat -d -s DJTest:I > /tmp/result
           cat /tmp/result
+          if test "$DNS_CASE" = blocked; then
+            grep -q 'Нет подключения' /tmp/result
+            grep -q 'имя не разрешено' /tmp/result
+            grep -q 'IP TLS OK' /tmp/result
+            exit 0
+          fi
           for name in XHTTP Trojan Hysteria2; do
             grep -E "$name [^|]* · [0-9]+ мс" /tmp/result
-            grep -E "DJALKA 2.2 .*$name [^|]* · HTTPS 204 · [0-9]+ мс" /tmp/result
+            grep -E "DJALKA 2.3 .*$name [^|]* · HTTPS 204 · [0-9]+ мс" /tmp/result
           done
   acknowledgements:
     runs-on: ubuntu-24.04
