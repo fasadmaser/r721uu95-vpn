@@ -1,0 +1,74 @@
+name: DJALKA 2.3 upgrade and UI
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 52073403128 -n R721UU95-VPN
+          python3 control/attach23.py
+          echo "3c4668a944e3570d476a0346c0079d5690a76a7c2cd2b15d807ee9a0045dde59  DJALKA-2.3.apk" | sha256sum -c -
+          gh release download v2.2 -R "${{ github.repository }}"
+          echo "df788947447e47eb7be95534c090b27b3256039aef0661ecf6a22684f4f1625b  DJALKA-2.2.apk" | sha256sum -c -
+      - name: Start Android 13 and check screen offline
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sudo chown "$USER" /dev/kvm
+          sdkmanager 'system-images;android-33;google_apis;x86_64' emulator >/tmp/sdk.log
+      - name: Boot API 33 and verify UI
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test33 -k 'system-images;android-33;google_apis;x86_64'
+          if ! test -s "$ANDROID_AVD_HOME/test33.ini"; then export ANDROID_AVD_HOME="$(dirname "$(find "$HOME" "$ANDROID_HOME" -name test33.ini -print -quit)")"; fi
+          emulator -list-avds | grep test33
+          adb start-server
+          emulator -avd test33 -no-window -no-snapshot -no-audio -gpu software -no-boot-anim -dns-server 127.0.0.1 >/tmp/emulator.log 2>&1 &
+          pid=$!
+          trap 'tail -40 /tmp/emulator.log' EXIT
+          for i in {1..100}; do
+            kill -0 "$pid" || exit 1
+            if timeout 5 adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
+          adb shell cmd connectivity airplane-mode enable
+          adb shell settings put global http_proxy 127.0.0.1:9
+          adb shell input keyevent 82
+          adb root
+          adb wait-for-device
+          adb install --no-streaming DJALKA-2.2.apk
+          adb shell am start -W -n ru.djalka.vpn/.MainActivity
+          sleep 6
+          adb shell am force-stop ru.djalka.vpn
+          dir=/data/user/0/ru.djalka.vpn/files
+          adb shell mkdir -p "$dir"
+          uid=$(adb shell stat -c %u /data/user/0/ru.djalka.vpn | tr -d '\r')
+          printf '[Interface]\nPrivateKey = %s\nAddress = 192.0.2.3/32\n[Peer]\nPublicKey = %s\nAllowedIPs = 192.0.2.4/32\n' "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" | adb shell "cat > $dir/profile.conf"
+          adb shell chown "$uid:$uid" "$dir" "$dir/profile.conf"
+          adb shell restorecon -R "$dir"
+          adb shell am start -W -n ru.djalka.vpn/.MainActivity
+          sleep 10
+          adb shell test -s "$dir/wg0.enc"
+          adb shell test ! -e "$dir/profile.conf"
+          before=$(adb shell sha256sum "$dir/wg0.enc")
+          adb install --no-streaming -r DJALKA-2.3.apk
+          adb shell am start -W -n ru.djalka.vpn/.MainActivity
+          sleep 10
+          adb shell pidof ru.djalka.vpn
+          adb shell dumpsys package ru.djalka.vpn | grep 'versionName=2.3'
+          adb shell test -s "$dir/wg0.enc"
+          test "$before" = "$(adb shell sha256sum "$dir/wg0.enc")"
+          echo 'PASS encrypted test profile unchanged'
+          adb emu kill
