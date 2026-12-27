@@ -74,6 +74,7 @@ jobs:
           cat /tmp/result
           for name in XHTTP Trojan Hysteria2; do
             grep -E "$name [^|]* · [0-9]+ мс" /tmp/result
+            grep -E "DJALKA 2.2 .*$name [^|]* · HTTPS 204 · [0-9]+ мс" /tmp/result
           done
   acknowledgements:
     runs-on: ubuntu-24.04
@@ -84,4 +85,14 @@ jobs:
       - name: Test acknowledgement logic on a disposable database
         run: |
           sudo systemctl start postgresql
-          { echo 'create role anon; create role authenticated;'; cat control/vpn.sql control/ack22.sql control/test_ack.sql; } | sudo -u postgres psql -v ON_ERROR_STOP=1
+          db() { sudo -u postgres psql -X -v ON_ERROR_STOP=1 "$@"; }
+          { echo 'create role anon; create role authenticated;'; cat control/vpn.sql; } | db
+          snapshot() {
+            db -Atc "select pg_get_functiondef(oid) || ';' from pg_proc where pronamespace='public'::regnamespace and proname in ('dj2_agent','dj2_phone') order by proname"
+          }
+          snapshot > /tmp/restore.sql
+          test "$(grep -c '^CREATE OR REPLACE FUNCTION' /tmp/restore.sql)" = 2
+          cat control/ack22.sql control/test_ack.sql | db
+          db -1 < /tmp/restore.sql
+          snapshot > /tmp/restored.sql
+          diff -u /tmp/restore.sql /tmp/restored.sql

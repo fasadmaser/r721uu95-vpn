@@ -24,6 +24,7 @@ code=src.read_text().replace('Cloud.schedule(this);','').replace('refresh();sync
         catch(Exception e){throw new IllegalStateException("Bad fixture");}
         status.postDelayed(()->{all=true;connect();},1000);''')
 code=code.replace('Cloud.sync(this);','').replace('private void finishWork(){','''private void finishWork(){
+        android.util.Log.i("DJTest",lastScan.replace("\\n"," | "));
         android.util.Log.i("DJTest",report.replace("\\n"," | "));''')
 assert 'Cloud.sync(' not in code and 'DJTest' in code
 src.write_text(code)
