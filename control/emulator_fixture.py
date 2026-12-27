@@ -32,7 +32,12 @@ code=code.replace('refresh();syncNow(false);','''refresh();
         try(InputStream in=getAssets().open("test.json")){profiles.save(2,in);}
         catch(Exception e){throw new IllegalStateException("Bad fixture");}
         status.postDelayed(()->{fixtureStart=SystemClock.elapsedRealtime();all=true;connect();},1000);''')
-if case not in ('normal','blocked'):
+if case in ('unresolved','quick_unresolved'):
+    # No cached positive answers can exist for these unique, reserved names.
+    for host in ('www.google.com','cp.cloudflare.com','connectivitycheck.gstatic.com'):
+        assert host in code
+        code=code.replace(host,uuid.uuid4().hex+'.invalid')
+if case not in ('normal','blocked','unresolved'):
     start='all=false;power();'
     if case=='cancel':start+='status.postDelayed(()->toggle.performClick(),700);'
     if case=='remember':start='getPreferences(0).edit().putInt("last."+carrier(),3).apply();'+start

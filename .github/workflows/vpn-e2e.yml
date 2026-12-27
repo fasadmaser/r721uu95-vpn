@@ -4,10 +4,12 @@ permissions:
   contents: read
 jobs:
   build:
+    # Blocked DNS ports alone do not ensure lookup failure. Keep the port-only
+    # experiment available separately from deterministic .invalid regression.
     strategy:
       fail-fast: false
       matrix:
-        dns: [fast, fastblocked, cancel, remember, normal, blocked, slow, offline]
+        dns: [fast, quick_unresolved, cancel, remember, normal, unresolved, slow, offline]
     env:
       DNS_CASE: ${{ matrix.dns }}
     runs-on: ubuntu-24.04
@@ -93,10 +95,10 @@ jobs:
             slow) grep -E 'Выбран .*TOTAL=[0-9]+ UP=true' /tmp/result; test "$(grep -oE 'TOTAL=[0-9]+' /tmp/result | head -1 | cut -d= -f2)" -ge 5500; exit 0 ;;
             fast|oldfast) grep -E 'Выбран .*TOTAL=[0-9]+ UP=true' /tmp/result; exit 0 ;;
             remember) grep -E 'Выбран Trojan.*UP=true' /tmp/result; exit 0 ;;
-            offline|fastblocked|oldblocked) grep -E 'Нет проверенного соединения.*UP=false' /tmp/result; exit 0 ;;
+            offline|quick_unresolved|fastblocked|oldblocked) grep -E 'Нет проверенного соединения.*UP=false' /tmp/result; exit 0 ;;
             cancel) grep -E 'Проверка отменена.*UP=false' /tmp/result; exit 0 ;;
           esac
-          if test "$DNS_CASE" = blocked; then
+          if [[ "$DNS_CASE" = blocked || "$DNS_CASE" = unresolved ]]; then
             if grep -q 'HTTPS 204 · [0-9]' /tmp/result; then exit 1; fi
             grep -q 'Нет подключения' /tmp/result
             grep -q 'имя не разрешено' /tmp/result
