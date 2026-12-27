@@ -14,7 +14,7 @@ key=os.urandom(32)
 state=agent.make(dict(address='140.150.238.70',ports=[25443,25444,25445],
     devices=[dict(id=uid,hash=key.hex(),rev=1,preferred=0)]),{})
 for inbound in state['config']['inbounds']:inbound['listen']='127.0.0.1'
-if os.getenv('DNS_CASE')=='blocked':
+if os.getenv('DNS_CASE') in ('blocked','fastblocked','cancel','oldblocked'):
     cfg=state['config']
     cfg['outbounds'].append(dict(protocol='blackhole',tag='drop'))
     cfg['routing']=dict(rules=[dict(type='field',port='53,853',outboundTag='drop')])
@@ -23,12 +23,21 @@ data=base64.b64decode(state['answers'][0]['bundle'])
 profiles=json.loads(AESGCM(key).decrypt(data[:12],data[12:],uid.encode()))['profiles']
 for item in profiles:item['settings']['address']='10.0.2.2'
 (app/'assets/test.json').write_text(json.dumps(profiles))
-code=src.read_text().replace('Cloud.schedule(this);','').replace('refresh();syncNow(false);','''refresh();
+case=os.getenv('DNS_CASE','normal')
+code=src.read_text().replace('Cloud.schedule(this);','')
+code=code.replace('refresh();\n        if(has())synced=SystemClock.elapsedRealtime()-110000;\n        else syncNow(false);','refresh();syncNow(false);')
+code=code.replace('refresh();syncNow(false);','''refresh();
         try(InputStream in=getAssets().open("test.json")){profiles.save(2,in);}
         catch(Exception e){throw new IllegalStateException("Bad fixture");}
-        status.postDelayed(()->{all=true;connect();},1000);''')
-code=code.replace('Cloud.sync(this);','').replace('private void finishWork(){','''private void finishWork(){
+        status.postDelayed(()->{fixtureStart=SystemClock.elapsedRealtime();all=true;connect();},1000);''')
+if case not in ('normal','blocked'):
+    start='all=false;power();'
+    if case=='cancel':start+='status.postDelayed(()->toggle.performClick(),700);'
+    if case=='remember':start='getPreferences(0).edit().putInt("last."+carrier(),3).apply();'+start
+    code=code.replace('all=true;connect();},1000);',start+'},1000);')
+code=code.replace('Cloud.sync(this);','').replace('private void finishWork(){','''private long fixtureStart;
+    private void finishWork(){
         android.util.Log.i("DJTest",lastScan.replace("\\n"," | "));
-        android.util.Log.i("DJTest",report.replace("\\n"," | "));''')
-assert 'Cloud.sync(' not in code and 'DJTest' in code
+        android.util.Log.i("DJTest",report.replace("\\n"," | ")+" TOTAL="+(SystemClock.elapsedRealtime()-fixtureStart)+" UP="+isUp());''')
+assert 'Cloud.sync(' not in code and 'fixtureStart=SystemClock' in code
 src.write_text(code)

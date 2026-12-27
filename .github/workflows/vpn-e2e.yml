@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dns: [normal, blocked]
+        dns: [fast, fastblocked, cancel, remember, normal, blocked, oldfast, oldblocked]
     env:
       DNS_CASE: ${{ matrix.dns }}
     runs-on: ubuntu-24.04
@@ -16,7 +16,14 @@ jobs:
       - uses: actions/checkout@v6
 
       - name: Extract project
-        run: unzip -o R721UU95-VPN-source.zip -x '.github/*'
+        run: |
+          if [[ "$DNS_CASE" == old* ]]; then
+            git fetch --depth=1 origin tag v2.3
+            git show 9212fc0c22e7f7b0e12cad85ca297e7eaa912da6:R721UU95-VPN-source.zip > baseline.zip
+            unzip -o baseline.zip -x '.github/*'
+          else
+            unzip -o R721UU95-VPN-source.zip -x '.github/*'
+          fi
 
       - uses: actions/setup-java@v5
         with:
@@ -74,10 +81,16 @@ jobs:
           for i in {1..140}; do
             sleep 3
             adb shell pidof ru.djalka.vpn >/dev/null || exit 1
-            adb logcat -d -s DJTest:I | grep -q 'HTTPS через VPN' && break
+            adb logcat -d -s DJTest:I | grep -q ' TOTAL=' && break
           done
           adb logcat -d -s DJTest:I > /tmp/result
           cat /tmp/result
+          case "$DNS_CASE" in
+            fast|oldfast) grep -E 'Выбран .*TOTAL=[0-9]+ UP=true' /tmp/result; exit 0 ;;
+            remember) grep -E 'Выбран Trojan.*UP=true' /tmp/result; exit 0 ;;
+            fastblocked|oldblocked) grep -E 'Нет проверенного соединения.*UP=false' /tmp/result; exit 0 ;;
+            cancel) grep -E 'Проверка отменена.*UP=false' /tmp/result; exit 0 ;;
+          esac
           if test "$DNS_CASE" = blocked; then
             grep -q 'Нет подключения' /tmp/result
             grep -q 'имя не разрешено' /tmp/result
@@ -86,7 +99,7 @@ jobs:
           fi
           for name in XHTTP Trojan Hysteria2; do
             grep -E "$name [^|]* · [0-9]+ мс" /tmp/result
-            grep -E "DJALKA 2.3 .*$name [^|]* · HTTPS 204 · [0-9]+ мс" /tmp/result
+            grep -E "DJALKA 2.4 .*$name [^|]* · HTTPS 204 · [0-9]+ мс" /tmp/result
           done
   acknowledgements:
     runs-on: ubuntu-24.04
