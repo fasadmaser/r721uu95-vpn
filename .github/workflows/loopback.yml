@@ -1,0 +1,31 @@
+name: Agent loopback diagnostic
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test the read-only diagnostic on loopback with ephemeral credentials
+        run: |
+          curl -fsSL https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-linux-64.zip -o /tmp/x.zip
+          echo "70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e  /tmp/x.zip" | sha256sum -c -
+          unzip /tmp/x.zip xray
+          CORE_DIR=$PWD /usr/bin/python3 control/test_agent.py
+          PYTHONPATH=control /usr/bin/python3 - <<'PY'
+          import agent,check_tunnels,os,tempfile,secrets,uuid
+          from pathlib import Path
+          agent.ROOT=Path.cwd()
+          with tempfile.TemporaryDirectory() as d:
+              os.chdir(d)
+              state=agent.make(dict(address='140.150.238.70',ports=[25443,25444,25445],
+                  devices=[dict(id=str(uuid.uuid4()),hash=secrets.token_hex(32),rev=1,preferred=0)]),{})
+              for inbound in state['config']['inbounds']:inbound['listen']='127.0.0.1'
+              proc=agent.start(state)
+              try:assert check_tunnels.check(agent.ROOT/'xray',state)
+              finally:agent.stop(proc)
+          PY
