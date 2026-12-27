@@ -86,13 +86,15 @@ jobs:
         run: |
           sudo systemctl start postgresql
           db() { sudo -u postgres psql -X -v ON_ERROR_STOP=1 "$@"; }
-          { echo 'create role anon; create role authenticated;'; cat control/vpn.sql; } | db
+          { echo 'create role anon; create role authenticated;'; cat control/test_v21.sql; } | db
           snapshot() {
             db -Atc "select pg_get_functiondef(oid) || ';' from pg_proc where pronamespace='public'::regnamespace and proname in ('dj2_agent','dj2_phone') order by proname"
           }
           snapshot > /tmp/restore.sql
           test "$(grep -c '^CREATE OR REPLACE FUNCTION' /tmp/restore.sql)" = 2
           cat control/ack22.sql control/test_ack.sql | db
+          snapshot > /tmp/upgraded.sql
+          ! cmp -s /tmp/restore.sql /tmp/upgraded.sql || exit 1
           db -1 < /tmp/restore.sql
           snapshot > /tmp/restored.sql
           diff -u /tmp/restore.sql /tmp/restored.sql
