@@ -1,0 +1,93 @@
+name: ARM64 Android VPN E2E
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        dns: [normal, blocked]
+    env:
+      DNS_CASE: ${{ matrix.dns }}
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Extract project
+        run: unzip -o R721UU95-VPN-source.zip -x '.github/*'
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Download verified AndroidLibXrayLite
+        run: |
+          curl -fsSL --retry 3 https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.22/libv2ray.aar -o app/libv2ray.aar
+          echo "6dd2e2a0d7a07713790b96109020667594db920153c5a0e924a7dbfa166330e0  app/libv2ray.aar" | sha256sum -c -
+
+      - name: Build disposable client with temporary profiles
+        run: |
+          /usr/bin/python3 control/emulator_fixture.py
+          echo "android.defaultConfig.ndk.abiFilters.add('arm64-v8a')" >> app/build.gradle
+          gradle --no-daemon :app:assembleDebug
+          curl -fsSL https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-linux-64.zip -o /tmp/x.zip
+          echo "70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e  /tmp/x.zip" | sha256sum -c -
+          unzip /tmp/x.zip xray
+      - name: Start Android 13 for E2E
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sudo chown "$USER" /dev/kvm
+          sdkmanager 'system-images;android-33;google_apis;x86_64' emulator >/tmp/sdk.log
+      - name: Boot API 33 and verify UI
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test33 -k 'system-images;android-33;google_apis;x86_64'
+          if ! test -s "$ANDROID_AVD_HOME/test33.ini"; then export ANDROID_AVD_HOME="$(dirname "$(find "$HOME" "$ANDROID_HOME" -name test33.ini -print -quit)")"; fi
+          emulator -list-avds | grep test33
+          adb start-server
+          emulator -avd test33 -no-window -no-snapshot -no-audio -gpu software -no-boot-anim  >/tmp/emulator.log 2>&1 &
+          pid=$!
+          trap 'tail -40 /tmp/emulator.log' EXIT
+          for i in {1..100}; do
+            kill -0 "$pid" || exit 1
+            if timeout 5 adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
+          adb shell input keyevent 82
+          adb shell getprop ro.product.cpu.abilist
+          adb install --no-streaming app/build/outputs/apk/debug/app-debug.apk
+          adb shell dumpsys package ru.djalka.vpn | grep primaryCpuAbi=arm64-v8a
+          adb shell appops set ru.djalka.vpn ACTIVATE_VPN allow
+          ./xray run -c "$RUNNER_TEMP/fixture/server.json" >/dev/null 2>&1 &
+          core=$!
+          trap 'kill "$core" || true; adb emu kill' EXIT
+          sleep 2
+          kill -0 "$core"
+          adb shell am start -W -n ru.djalka.vpn/.MainActivity
+          for i in {1..140}; do
+            sleep 3
+            adb shell pidof ru.djalka.vpn >/dev/null || exit 1
+            adb logcat -d -s DJTest:I | grep -q 'HTTPS через VPN' && break
+          done
+          adb logcat -d -s DJTest:I > /tmp/result
+          cat /tmp/result
+          if test "$DNS_CASE" = blocked; then
+            grep -q 'Нет подключения' /tmp/result
+            grep -q 'имя не разрешено' /tmp/result
+            grep -q 'IP TLS OK' /tmp/result
+            exit 0
+          fi
+          for name in XHTTP Trojan Hysteria2; do
+            grep -E "$name [^|]* · [0-9]+ мс" /tmp/result
+            grep -E "DJALKA 2.3 .*$name [^|]* · HTTPS 204 · [0-9]+ мс" /tmp/result
+          done
